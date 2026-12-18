@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, ReactNode, Suspense, useEffect } from 'react';
+import { Component, ReactNode, Suspense, useEffect, useState } from 'react';
 import {
   ThemeProvider as MuiThemeProvider,
   CssBaseline,
@@ -23,6 +23,8 @@ import OnboardingTour from '../components/OnboardingTour';
 import { initPushNotifications } from '../lib/notifications';
 import { BOTTOM_NAV_HEIGHT, BOTTOM_NAV_VISIBLE_PATHS, COURT_BOTTOM_NAV_PATHS } from '../components/BottomNav';
 import { NavigationHistory, useLocation } from '../lib/router';
+import api from '../lib/api';
+import { registerCustomGames } from '../constants/games';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   constructor(props: { children: ReactNode }) {
@@ -49,6 +51,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, loadSession } = useAuth();
+  const [catalogReady, setCatalogReady] = useState(false);
   const { mode } = useThemeMode();
   const theme = createAppTheme(mode);
   const { pathname } = useLocation();
@@ -63,6 +66,17 @@ function AppShell({ children }: { children: React.ReactNode }) {
     loadSession(controller.signal);
     return () => controller.abort();
   }, [loadSession]);
+
+  // Admin-approved custom games must be in the catalog before any screen renders.
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => setCatalogReady(true), 3000);
+    api.get('/api/games/custom', { signal: controller.signal })
+      .then((res) => { if (Array.isArray(res.data)) registerCustomGames(res.data); })
+      .catch(() => {})
+      .finally(() => { window.clearTimeout(timer); if (!controller.signal.aborted) setCatalogReady(true); });
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, []);
 
   useEffect(() => {
     if (user?.role === 'player') {
@@ -118,7 +132,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
               px: { xs: 0, sm: 1 },
             }}
           >
-            {loading ? (
+            {loading || !catalogReady ? (
               <Box display="flex" justifyContent="center" alignItems="center" minHeight="50vh">
                 <CircularProgress />
               </Box>

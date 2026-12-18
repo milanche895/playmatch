@@ -11,6 +11,8 @@ const courtRoutes = require('./routes/courts');
 const playerRoutes = require('./routes/players');
 const notificationRoutes = require('./routes/notifications');
 const adminRoutes = require('./routes/admin');
+const gamesRoutes = require('./routes/games');
+const { refreshCustomGames } = require('./utils/customGames');
 const { connectDb, hasMongoUri } = require('./db');
 const { processExpiredMatches } = require('./utils/matchStatus');
 const { getRequiredSecret } = require('./utils/secrets');
@@ -34,6 +36,7 @@ function attachApi(app, baseIo = createNoopIo()) {
     if (!req.url.startsWith('/api') || req.url.startsWith('/api/health')) return next();
     try {
       await connectDb();
+      await refreshCustomGames();
       next();
     } catch (err) {
       console.error('MongoDB connection failed:', err);
@@ -97,6 +100,7 @@ function attachApi(app, baseIo = createNoopIo()) {
   app.use('/api/players', playerRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/games', gamesRoutes);
 
   app.use('/api', (err, req, res, next) => {
     if (err && err.code === 'LIMIT_FILE_SIZE') {

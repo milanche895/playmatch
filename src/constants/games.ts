@@ -125,6 +125,32 @@ export const CATEGORY_LIST = Object.values(CATEGORY_META);
 
 export const GAME_TYPE_LIST = Object.values(GAME_TYPES);
 
+const BUILT_IN_IDS = new Set(Object.keys(GAME_TYPES));
+
+/**
+ * Merges admin-approved custom games (GET /api/games/custom) into the catalog.
+ * Mutates GAME_TYPES / GAME_TYPE_LIST in place so existing imports see them.
+ * Returns true when the catalog changed.
+ */
+export function registerCustomGames(list: GameType[]): boolean {
+  let changed = false;
+  const incoming = new Map(list.map((g) => [g.id, g]));
+  for (const id of Object.keys(GAME_TYPES)) {
+    if (!BUILT_IN_IDS.has(id) && !incoming.has(id)) {
+      delete GAME_TYPES[id];
+      changed = true;
+    }
+  }
+  for (const g of list) {
+    if (BUILT_IN_IDS.has(g.id)) continue;
+    const cur = GAME_TYPES[g.id];
+    if (!cur || cur.name !== g.name || cur.category !== g.category) changed = true;
+    GAME_TYPES[g.id] = { id: g.id, name: g.name, category: g.category, defaultMinPlayers: g.defaultMinPlayers, defaultMaxPlayers: g.defaultMaxPlayers };
+  }
+  if (changed) GAME_TYPE_LIST.splice(0, GAME_TYPE_LIST.length, ...Object.values(GAME_TYPES));
+  return changed;
+}
+
 export function getGameType(id: string): GameType | undefined {
   return GAME_TYPES[id];
 }

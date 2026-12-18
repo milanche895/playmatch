@@ -36,7 +36,7 @@ import {
 } from '@mui/material';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import api from '../lib/api';
-import { CATEGORY_META, GAME_TYPES, getGameTypeName } from '../constants/games';
+import { CATEGORY_META, GAME_TYPES, getGameTypeName, registerCustomGames, type CategoryId } from '../constants/games';
 import { createFieldPin } from '../components/mapPins';
 
 type AdminField = {
@@ -67,6 +67,7 @@ type Stats = {
     total: number; open: number; full: number; completed: number; failed: number;
     cancelled: number; pendingCourtApproval: number;
   };
+  games?: { pending: number };
 };
 
 type AdminUserRow = {
@@ -89,7 +90,7 @@ const errMsg = (e: any, fallback = 'Greška') => e?.response?.data?.message || f
 const fmtDate = (s?: string) =>
   s ? new Date(s).toLocaleString('sr-RS', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
-const sportOptions = Object.values(GAME_TYPES)
+const buildSportOptions = () => Object.values(GAME_TYPES)
   .map((g) => ({ id: g.id, label: g.name, group: CATEGORY_META[g.category]?.label || g.category }))
   .sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 
@@ -189,6 +190,7 @@ function FieldDialog({
   }, [open, field]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((p) => ({ ...p, [k]: v }));
+  const sportOptions = buildSportOptions();
   const owned = Boolean(field?.courtOwner);
   const lat = form.lat.trim() === '' ? undefined : Number(form.lat);
   const lng = form.lng.trim() === '' ? undefined : Number(form.lng);
@@ -663,6 +665,188 @@ function MatchesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error')
   );
 }
 
+type AdminGame = {
+  _id: string;
+  gameId: string;
+  name: string;
+  category: CategoryId;
+  defaultMinPlayers: number;
+  defaultMaxPlayers: number;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  requestedBy?: { name?: string; email?: string } | null;
+  requestedForField?: { name?: string } | null;
+};
+
+const GAME_STATUS: Record<AdminGame['status'], { label: string; color: 'warning' | 'success' | 'default' }> = {
+  pending: { label: 'Čeka odobrenje', color: 'warning' },
+  approved: { label: 'Odobreno', color: 'success' },
+  rejected: { label: 'Odbijeno', color: 'default' },
+};
+
+function GameDialog({
+  game, open, onClose, onSaved,
+}: { game: AdminGame | null; open: boolean; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<CategoryId>('sport');
+  const [min, setMin] = useState('2');
+  const [max, setMax] = useState('10');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(game?.name || '');
+    setCategory(game?.category || 'sport');
+    setMin(String(game?.defaultMinPlayers ?? 2));
+    setMax(String(game?.defaultMaxPlayers ?? 10));
+    setNote(game?.adminNote || '');
+    setError('');
+  }, [open, game]);
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const body = { name, category, defaultMinPlayers: Number(min), defaultMaxPlayers: Number(max), adminNote: note };
+      if (game) await api.put(`/api/admin/games/${game._id}`, body);
+      else await api.post('/api/admin/games', body);
+      onSaved();
+    } catch (e) {
+      setError(errMsg(e, 'Čuvanje nije uspelo'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{game ? `Uredi: ${game.name}` : 'Nova igra / sport'}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
+          <TextField label="Naziv *" value={name} onChange={(e) => setName(e.target.value)} fullWidth size="small" inputProps={{ maxLength: 60 }} />
+          <TextField select label="Kategorija *" value={category} onChange={(e) => setCategory(e.target.value as CategoryId)} fullWidth size="small">
+            {Object.values(CATEGORY_META).map((c) => <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>)}
+          </TextField>
+          <Stack direction="row" spacing={2}>
+            <TextField label="Min igrača" type="number" value={min} onChange={(e) => setMin(e.target.value)} size="small" fullWidth />
+            <TextField label="Max igrača" type="number" value={max} onChange={(e) => setMax(e.target.value)} size="small" fullWidth />
+          </Stack>
+          <TextField label="Beleška (interno)" value={note} onChange={(e) => setNote(e.target.value)} size="small" fullWidth multiline minRows={2} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Otkaži</Button>
+        <Button variant="contained" onClick={save} disabled={saving || name.trim().length < 2}>Sačuvaj</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function GamesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') => void }) {
+  const [games, setGames] = useState<AdminGame[] | null>(null);
+  const [dialog, setDialog] = useState<{ open: boolean; game: AdminGame | null }>({ open: false, game: null });
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get<AdminGame[]>('/api/admin/games');
+      setGames(res.data);
+      // keep the venue editor's game list in sync with what is approved now
+      registerCustomGames(
+        res.data.filter((g) => g.status === 'approved').map((g) => ({
+          id: g.gameId, name: g.name, category: g.category,
+          defaultMinPlayers: g.defaultMinPlayers, defaultMaxPlayers: g.defaultMaxPlayers,
+        }))
+      );
+    } catch (e) {
+      notify(errMsg(e, 'Učitavanje nije uspelo'), 'error');
+    }
+  }, [notify]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const setStatus = async (g: AdminGame, status: AdminGame['status']) => {
+    try {
+      await api.put(`/api/admin/games/${g._id}`, { status });
+      notify(status === 'approved' ? `„${g.name}“ je odobreno` : `„${g.name}“ je odbijeno`);
+      load();
+    } catch (e) {
+      notify(errMsg(e, 'Promena nije uspela'), 'error');
+    }
+  };
+
+  const remove = async (g: AdminGame) => {
+    if (!window.confirm(`Obrisati „${g.name}“?`)) return;
+    try {
+      await api.delete(`/api/admin/games/${g._id}`);
+      notify('Obrisano');
+      load();
+    } catch (e) {
+      notify(errMsg(e, 'Brisanje nije uspelo'), 'error');
+    }
+  };
+
+  return (
+    <Stack spacing={2}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Typography variant="body2" color="text.secondary">
+          Ovde dodaješ igre i sportove kojih nema na listi. Predlozi vlasnika mesta čekaju tvoje odobrenje.
+        </Typography>
+        <Button variant="contained" onClick={() => setDialog({ open: true, game: null })}>Dodaj igru</Button>
+      </Stack>
+      <Paper variant="outlined">
+        {!games ? (
+          <Box p={4} display="flex" justifyContent="center"><CircularProgress /></Box>
+        ) : (
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Naziv</TableCell><TableCell>Kategorija</TableCell><TableCell>Igrači</TableCell>
+                <TableCell>Status</TableCell><TableCell>Predložio</TableCell><TableCell align="right">Akcije</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {games.map((g) => (
+                <TableRow key={g._id} hover>
+                  <TableCell><Typography variant="body2" fontWeight={600}>{g.name}</Typography></TableCell>
+                  <TableCell>{CATEGORY_META[g.category]?.label || g.category}</TableCell>
+                  <TableCell>{g.defaultMinPlayers}–{g.defaultMaxPlayers}</TableCell>
+                  <TableCell><Chip size="small" color={GAME_STATUS[g.status].color} label={GAME_STATUS[g.status].label} /></TableCell>
+                  <TableCell>
+                    {g.requestedBy ? (
+                      <>
+                        <Typography variant="caption" display="block">{g.requestedBy.name} ({g.requestedBy.email})</Typography>
+                        {g.requestedForField?.name && <Typography variant="caption" color="text.secondary">za mesto: {g.requestedForField.name} (dodaje se pri odobrenju)</Typography>}
+                      </>
+                    ) : <Typography variant="caption" color="text.secondary">admin</Typography>}
+                  </TableCell>
+                  <TableCell align="right">
+                    {g.status !== 'approved' && <Button size="small" color="success" onClick={() => setStatus(g, 'approved')}>Odobri</Button>}
+                    {g.status === 'pending' && <Button size="small" color="warning" onClick={() => setStatus(g, 'rejected')}>Odbij</Button>}
+                    <Button size="small" onClick={() => setDialog({ open: true, game: g })}>Uredi</Button>
+                    <Button size="small" color="error" onClick={() => remove(g)}>Obriši</Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {games.length === 0 && (
+                <TableRow><TableCell colSpan={6} align="center"><Typography color="text.secondary" py={3}>Nema dodatih igara. Ugrađena lista igara se ne menja ovde.</Typography></TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        )}
+      </Paper>
+      <GameDialog
+        game={dialog.game}
+        open={dialog.open}
+        onClose={() => setDialog({ open: false, game: null })}
+        onSaved={() => { setDialog({ open: false, game: null }); notify('Sačuvano'); load(); }}
+      />
+    </Stack>
+  );
+}
+
 function StatCard({ title, value, hint }: { title: string; value: number | string; hint?: string }) {
   return (
     <Card variant="outlined" sx={{ minWidth: 200, flex: '1 1 200px' }}>
@@ -679,6 +863,11 @@ function OverviewTab({ stats, onGo }: { stats: Stats | null; onGo: (tab: number)
   if (!stats) return <Box p={4} display="flex" justifyContent="center"><CircularProgress /></Box>;
   return (
     <Stack spacing={3}>
+      {(stats.games?.pending ?? 0) > 0 && (
+        <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => onGo(4)}>Pregledaj</Button>}>
+          {stats.games?.pending} predloga novih igara čeka tvoje odobrenje.
+        </Alert>
+      )}
       {stats.fields.hidden > 0 && (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => onGo(1)}>Pregledaj</Button>}>
           {stats.fields.hidden} mesta čeka tvoje odobrenje i nije vidljivo igračima.
@@ -738,7 +927,7 @@ export default function Admin() {
   // refresh the overview numbers whenever the user comes back to it
   useEffect(() => { if (tab === 0 && state === 'ok') loadStats(); }, [tab, state, loadStats]);
 
-  const tabs = useMemo(() => ['Pregled', 'Mesta', 'Korisnici', 'Mečevi'], []);
+  const tabs = useMemo(() => ['Pregled', 'Mesta', 'Korisnici', 'Mečevi', 'Igre'], []);
 
   if (tooSmall) {
     return (
@@ -766,6 +955,7 @@ export default function Admin() {
       {tab === 1 && <VenuesTab notify={notify} />}
       {tab === 2 && <UsersTab notify={notify} />}
       {tab === 3 && <MatchesTab notify={notify} />}
+      {tab === 4 && <GamesTab notify={notify} />}
       <Snackbar open={Boolean(snack)} autoHideDuration={4000} onClose={() => setSnack(null)}>
         {snack ? <Alert severity={snack.sev} onClose={() => setSnack(null)}>{snack.msg}</Alert> : undefined}
       </Snackbar>

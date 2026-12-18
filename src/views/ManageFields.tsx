@@ -35,6 +35,7 @@ import { parseIntegerInput, parseNumberInput, selectNumberField, toNumberOr } fr
 import { Field, Match } from '../types';
 import { useAuth } from '../context/AuthContext';
 import PreferredGamesPicker from '../components/PreferredGamesPicker';
+import GameRequestDialog from '../components/GameRequestDialog';
 import SportIcon from '../components/SportIcon';
 import {
   CATEGORY_META,
@@ -290,6 +291,7 @@ export default function ManageFields() {
   const [error, setError] = useState<string | null>(null);
   const [openDialog, setOpenDialog] = useState(false);
   const [openWorkingHoursDialog, setOpenWorkingHoursDialog] = useState(false);
+  const [gameRequestOpen, setGameRequestOpen] = useState(false);
   const [editingField, setEditingField] = useState<Field | null>(null);
   const [editingWorkingHoursField, setEditingWorkingHoursField] = useState<Field | null>(null);
   const [stats, setStats] = useState<Record<string, FieldStats> | null>(null);
@@ -580,7 +582,15 @@ export default function ManageFields() {
                 categoryTitle="Šta nudiš *"
                 categoryHint="Otvori kategoriju i izaberi igre koje ovo mesto pokriva"
               />
+              <Button size="small" onClick={() => setGameRequestOpen(true)} sx={{ mt: 1 }}>
+                Ne vidiš igru? Predloži novu
+              </Button>
             </Box>
+            <GameRequestDialog
+              open={gameRequestOpen}
+              onClose={() => setGameRequestOpen(false)}
+              fieldId={editingField?._id}
+            />
             <TextField
               type="text"
               label="Cena (EUR)"

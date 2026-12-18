@@ -5,7 +5,9 @@ const { requireAdmin } = require('../utils/admin');
 const Field = require('../models/Field');
 const User = require('../models/User');
 const Match = require('../models/Match');
-const { sanitizeGameIds } = require('../constants/games');
+const { sanitizeGameIds, GAME_TYPES } = require('../constants/games');
+const CustomGame = require('../models/CustomGame');
+const { refreshCustomGames, slugify } = require('../utils/customGames');
 
 const router = express.Router();
 
@@ -31,7 +33,7 @@ router.get('/stats', async (req, res) => {
       users, players, courts, unverified,
       fieldsTotal, fieldsPublished, fieldsHidden, fieldsListing, fieldsPartner,
       matchesTotal, matchesOpen, matchesFull, matchesCompleted, matchesFailed, matchesCancelled,
-      pendingApproval,
+      pendingApproval, pendingGames,
     ] = await Promise.all([
       User.countDocuments({}),
       User.countDocuments({ role: 'player' }),
@@ -49,6 +51,7 @@ router.get('/stats', async (req, res) => {
       Match.countDocuments({ status: 'failed' }),
       Match.countDocuments({ status: 'otkazano' }),
       Match.countDocuments({ courtApproval: 'pending', status: { $in: ['open', 'full'] } }),
+      CustomGame.countDocuments({ status: 'pending' }),
     ]);
     res.json({
       users: { total: users, players, courts, unverified },
@@ -57,6 +60,7 @@ router.get('/stats', async (req, res) => {
         total: matchesTotal, open: matchesOpen, full: matchesFull, completed: matchesCompleted,
         failed: matchesFailed, cancelled: matchesCancelled, pendingCourtApproval: pendingApproval,
       },
+      games: { pending: pendingGames },
     });
   } catch (e) {
     console.error('Admin stats error:', e);
@@ -310,6 +314,126 @@ router.post('/matches/:id/cancel', async (req, res) => {
     res.json({ ok: true, status: match.status });
   } catch (e) {
     console.error('Admin cancel match error:', e);
+    res.status(500).json({ message: 'Greška servera' });
+  }
+});
+
+// ---------- Games / sports catalog ----------
+const GAME_CATEGORIES = ['sport', 'tabletop', 'pub', 'esports'];
+const GAME_STATUSES = ['pending', 'approved', 'rejected'];
+
+router.get('/games', async (req, res) => {
+  try {
+    const q = {};
+    if (GAME_STATUSES.includes(req.query.status)) q.status = req.query.status;
+    const list = await CustomGame.find(q)
+      .populate('requestedBy', 'name email')
+      .populate('requestedForField', 'name')
+      .sort({ status: 1, createdAt: -1 })
+      .limit(300)
+      .lean();
+    res.json(list);
+  } catch (e) {
+    console.error('Admin games list error:', e);
+    res.status(500).json({ message: 'Greška servera' });
+  }
+});
+
+function readGameBody(b, partial) {
+  const out = {};
+  if (b.name !== undefined || !partial) {
+    if (typeof b.name !== 'string' || b.name.trim().length < 2 || b.name.trim().length > 60) {
+      return { error: 'Naziv igre mora imati 2–60 karaktera' };
+    }
+    out.name = b.name.trim();
+  }
+  if (b.category !== undefined || !partial) {
+    if (!GAME_CATEGORIES.includes(b.category)) return { error: 'Neispravna kategorija' };
+    out.category = b.category;
+  }
+  for (const k of ['defaultMinPlayers', 'defaultMaxPlayers']) {
+    if (b[k] !== undefined || !partial) {
+      const n = parseInt(b[k], 10);
+      if (!Number.isFinite(n) || n < 1 || n > 99) return { error: 'Broj igrača mora biti od 1 do 99' };
+      out[k] = n;
+    }
+  }
+  if (out.defaultMinPlayers && out.defaultMaxPlayers && out.defaultMinPlayers > out.defaultMaxPlayers) {
+    return { error: 'Minimum igrača ne može biti veći od maksimuma' };
+  }
+  if (b.adminNote !== undefined) out.adminNote = typeof b.adminNote === 'string' ? b.adminNote.trim().slice(0, 300) : '';
+  return { set: out };
+}
+
+router.post('/games', async (req, res) => {
+  try {
+    const { set, error } = readGameBody(req.body || {}, false);
+    if (error) return res.status(400).json({ message: error });
+    const lower = set.name.toLowerCase();
+    if (Object.values(GAME_TYPES).some((g) => String(g.name).toLowerCase() === lower)) {
+      return res.status(409).json({ message: 'Ta igra već postoji na listi' });
+    }
+    let gameId = slugify(set.name);
+    if (GAME_TYPES[gameId] || (await CustomGame.exists({ gameId }))) gameId = `${gameId}_${Date.now().toString(36)}`;
+    const game = await CustomGame.create({ ...set, gameId, status: 'approved' });
+    await refreshCustomGames(true);
+    res.status(201).json(game);
+  } catch (e) {
+    console.error('Admin create game error:', e);
+    res.status(500).json({ message: 'Greška servera' });
+  }
+});
+
+router.put('/games/:id', async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Neispravan ID' });
+    const game = await CustomGame.findById(req.params.id);
+    if (!game) return res.status(404).json({ message: 'Igra nije pronađena' });
+    const b = req.body || {};
+    const { set, error } = readGameBody(b, true);
+    if (error) return res.status(400).json({ message: error });
+    if (set.name && set.name.toLowerCase() !== game.name.toLowerCase()) {
+      const lower = set.name.toLowerCase();
+      if (Object.values(GAME_TYPES).some((g) => g.id !== game.gameId && String(g.name).toLowerCase() === lower)) {
+        return res.status(409).json({ message: 'Ta igra već postoji na listi' });
+      }
+    }
+    if (b.status !== undefined) {
+      if (!GAME_STATUSES.includes(b.status)) return res.status(400).json({ message: 'Neispravan status' });
+      set.status = b.status;
+    }
+    const wasApproved = game.status === 'approved';
+    if (set.status === 'rejected' || set.status === 'pending') {
+      if (wasApproved && (await Field.exists({ sports: game.gameId }))) {
+        return res.status(400).json({ message: 'Igru koriste mesta, ne može se povući. Prvo je ukloni sa tih mesta.' });
+      }
+    }
+    Object.assign(game, set);
+    await game.save();
+    if (!wasApproved && game.status === 'approved' && game.requestedForField) {
+      await Field.updateOne({ _id: game.requestedForField }, { $addToSet: { sports: game.gameId } });
+    }
+    await refreshCustomGames(true);
+    res.json(game);
+  } catch (e) {
+    console.error('Admin update game error:', e);
+    res.status(500).json({ message: 'Greška servera' });
+  }
+});
+
+router.delete('/games/:id', async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Neispravan ID' });
+    const game = await CustomGame.findById(req.params.id);
+    if (!game) return res.status(404).json({ message: 'Igra nije pronađena' });
+    if ((await Field.exists({ sports: game.gameId })) || (await Match.exists({ sport: game.gameId })) || (await User.exists({ preferredSports: game.gameId }))) {
+      return res.status(400).json({ message: 'Igru neko koristi (mesto, meč ili omiljene igre), ne može se obrisati' });
+    }
+    await game.deleteOne();
+    await refreshCustomGames(true);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Admin delete game error:', e);
     res.status(500).json({ message: 'Greška servera' });
   }
 });
