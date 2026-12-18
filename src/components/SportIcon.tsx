@@ -7,6 +7,7 @@ import SportsTennisIcon from '@mui/icons-material/SportsTennis';
 import SportsVolleyballIcon from '@mui/icons-material/SportsVolleyball';
 import SportsHandballIcon from '@mui/icons-material/SportsHandball';
 import SportsScoreIcon from '@mui/icons-material/SportsScore';
+import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import CasinoIcon from '@mui/icons-material/Casino';
 import SportsBarIcon from '@mui/icons-material/SportsBar';
 import SportsEsportsIcon from '@mui/icons-material/SportsEsports';
@@ -28,6 +29,8 @@ const BY_SPORT: Record<string, IconSpec> = {
   volleyball: { Icon: SportsVolleyballIcon, color: '#F59E0B' },
   beach_volleyball: { Icon: SportsVolleyballIcon, color: '#F59E0B' },
   handball: { Icon: SportsHandballIcon, color: '#0877F9' },
+  archery: { Icon: TrackChangesIcon, color: '#B45309' },
+  medieval_games: { Icon: TrackChangesIcon, color: '#B45309' },
 };
 
 const BY_CATEGORY: Record<string, IconSpec> = {

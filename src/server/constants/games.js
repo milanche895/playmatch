@@ -38,6 +38,7 @@ module.exports = {
     skating: g('skating', 'Rolanje / skejt', 'sport', 2, 12),
     martial_arts: g('martial_arts', 'Borilačke veštine', 'sport', 2, 12),
     squash: g('squash', 'Skvoš', 'sport', 2, 2),
+    archery: g('archery', 'Streličarstvo', 'sport', 2, 10),
 
     // Društvene igre
     board_game_generic: g('board_game_generic', 'Društvene igre (opšte)', 'tabletop', 2, 8),
@@ -69,6 +70,7 @@ module.exports = {
     air_hockey: g('air_hockey', 'Air hockey', 'pub', 2, 2),
     shuffleboard: g('shuffleboard', 'Shuffleboard', 'pub', 2, 4),
     trivia_quiz: g('trivia_quiz', 'Kviz / trivia', 'pub', 2, 20),
+    medieval_games: g('medieval_games', 'Srednjovekovne igre i izazovi', 'pub', 2, 12),
 
     // Gaming
     fifa: g('fifa', 'FIFA / EA FC', 'esports', 2, 8),

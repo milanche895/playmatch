@@ -21,6 +21,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import FieldContactNotice from '../components/FieldContactNotice';
 import { MapContainer, TileLayer, Marker, Popup, useMap, Circle, AttributionControl } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -1134,6 +1135,7 @@ export default function Home() {
                             Cena: {field.price} EUR
                           </Typography>
                         )}
+                        <FieldContactNotice field={field} compact />
                         {userLocation && (
                           <Typography variant="body2" color="text.secondary">
                             Udaljenost: {getDistance(

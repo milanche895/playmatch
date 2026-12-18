@@ -78,6 +78,12 @@ export type Field = {
   lat: number;
   lng: number;
   courtOwner?: string;
+  listingOnly?: boolean;
+  contactPhone?: string;
+  contactEmail?: string;
+  contactLabel?: string;
+  address?: string;
+  description?: string;
   price?: number;
   registrationDeadlineHours?: number;
   workingHours?: {

@@ -8,6 +8,15 @@ const fieldSchema = new mongoose.Schema(
     lng: { type: Number, required: true },
     courtOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Court that owns this field
     price: { type: Number}, // Price per appointment for this field
+    // Listing-only venues: shown in the app but not (yet) partners. No owner, no reservations via Plejko.
+    listingOnly: { type: Boolean, default: false, index: true },
+    contactPhone: { type: String, trim: true },
+    contactEmail: { type: String, trim: true },
+    contactLabel: { type: String, trim: true }, // e.g. "Opština Gračanica"
+    address: { type: String, trim: true },
+    description: { type: String, trim: true }, // what the venue offers (shown to players)
+    source: { type: String, trim: true },
+    sourceUrl: { type: String, trim: true },
     registrationDeadlineHours: { type: Number, default: 0 }, // Hours before match when registration closes (0 = until kickoff)
 
     workingHours: {

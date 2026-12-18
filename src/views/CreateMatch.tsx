@@ -32,6 +32,7 @@ import L from "leaflet";
 import api from "../lib/api";
 import { parseIntegerInput, selectNumberField, toNumberOr } from "../lib/numberInput";
 import { Field, Match } from "../types";
+import FieldContactNotice from "../components/FieldContactNotice";
 import { useAuth } from "../context/AuthContext";
 import { isEmailVerified } from "../lib/emailVerified";
 import EmailVerificationNeeded from "../components/EmailVerificationNeeded";
@@ -993,6 +994,7 @@ export default function CreateMatch() {
             })}
           </Stack>
         )}
+        <FieldContactNotice field={matchingFields.find((f) => f._id === fieldId)} />
       </Box>
     );
   }

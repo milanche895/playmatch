@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
+import FieldContactNotice from '../components/FieldContactNotice';
 import { useParams, useNavigate, useLocation, useGoBack } from '@/lib/router';
 import {
   Stack,
@@ -1327,6 +1328,7 @@ export default function MatchDetails() {
           </MapContainer>
         </Box>
       </Paper>
+      {!isInformal && <FieldContactNotice field={fieldId} />}
       {/* Match promotion — organizer only */}
       {canPromoteMatch && (
         <Paper
