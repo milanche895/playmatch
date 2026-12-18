@@ -234,9 +234,9 @@ export default function PlayerProfile() {
       return;
     }
 
-    // Validate file size (5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Slika je prevelika. Maksimalna veličina je 5MB.');
+    // Validate file size (4MB)
+    if (file.size > 4 * 1024 * 1024) {
+      setError('Slika je prevelika. Maksimalna veličina je 4MB.');
       return;
     }
 

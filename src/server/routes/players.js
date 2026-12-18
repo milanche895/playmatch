@@ -13,7 +13,7 @@ const router = express.Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB limit
+    fileSize: 4 * 1024 * 1024, // 4MB (Vercel body limit is ~4.5MB)
   },
   fileFilter: (req, file, cb) => {
     // Accept only image files

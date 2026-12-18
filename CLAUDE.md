@@ -10,22 +10,22 @@ The UI language is **Serbian (sr-RS)**. All user-facing strings, error messages,
 
 ## Tech Stack
 
-Unified **Next.js 14** app (App Router) — one process, one origin.
+Unified **Next.js 16** app (App Router) deployed on **Vercel** — one origin; the Express API runs as a Vercel function.
 
 - **UI**: React 18.3 + TypeScript 5.6 + MUI 6.1 + Leaflet
-- **API**: Express 4.19 mounted at `/api` inside `server.js`
-- **Database**: MongoDB via Mongoose 8.6
+- **API**: Express 4 mounted at `/api` via `src/pages/api/[[...path]].js` (Vercel function); `server.js` is only for local dev
+- **Database**: MongoDB via Mongoose 8
 - **Auth**: JWT in HttpOnly cookies + Passport.js (Google, Facebook)
-- **Real-time**: Socket.IO 4.7 on the same HTTP server
+- **Real-time**: Pusher in production (Socket.IO only works with local `server.js`)
 - **Push**: `web-push` + `public/sw.js`
 - **Uploads**: Multer → Cloudinary
-- **Scheduler**: `node-cron`
-- **Port**: 3000 (dev), `process.env.PORT` (prod)
+- **Scheduler**: Vercel Cron → `/api/cron/expired-matches` (`vercel.json`); `node-cron` only in local `server.js`
+- **Port**: 3000 (local dev)
 
-The app is a single Next.js process at the repo root.
+Request bodies must stay under ~4.5 MB (Vercel limit): JSON limit 4mb, avatar upload 4MB.
 
 ### Deployment
-- Platform: **Render** (Frankfurt) — single web service
+- Platform: **Vercel** (https://playmatch-7nca.vercel.app). Set `CRON_SECRET`, `JWT_SECRET`, `SESSION_SECRET`, `MONGO_URI`, `CLIENT_URL`, OAuth, Cloudinary, VAPID and Brevo vars in the Vercel dashboard
 - `CLIENT_URL` is the same origin as the app (OAuth redirects)
 
 ---
@@ -243,7 +243,6 @@ auth(false)  // optional auth — req.user is null if no valid token
 - Filters players within `notificationRadius` km of the new match's field
 - Expired subscriptions are automatically cleaned up after a failed send
 - Test endpoint: `POST /api/players/test-push`
-- Firebase Admin SDK used for FCM fallback — credentials stored in `config/` (⚠️ see Known Issues)
 
 ---
 
@@ -273,22 +272,19 @@ Also runs once on server startup.
 ## Known Issues & Technical Debt
 
 ### Must Fix Before Scaling
-1. **Firebase credentials in git** (`config/playmatch-*-firebase-adminsdk-*.json`)
-   - Must be moved to env var (`FIREBASE_SERVICE_ACCOUNT_JSON` or similar) and removed from repo history with `git filter-branch` or BFG Repo-Cleaner
-
-2. **`playersNeeded` legacy field** (`Match` model)
+1. **`playersNeeded` legacy field** (`Match` model)
    - Still exists alongside `minPlayers` for backward compatibility
    - Pre-save hook keeps them in sync
    - To fix: run a migration script, remove `playersNeeded` field and the pre-save hook
 
-3. **No rate limiting** on auth endpoints
-   - Add `express-rate-limit` to prevent brute-force on `/api/auth/login` and `/api/auth/register`
+2. **Auth rate limiter is in-memory** (per serverless instance, weak)
+   - Move to a shared store (e.g. Upstash/Mongo) for `/api/auth/*`
 
-4. **Analytics endpoints duplicate code**
+3. **Analytics endpoints duplicate code**
    - `GET /players/analytics` and `GET /players/analytics/:id` share identical DB query logic
    - Should be extracted to a shared `computeAnalytics(userId)` function
 
-5. **`playersNeeded` still referenced in frontend** (`types.ts`, `MatchDetails.tsx`, `Home.tsx`, `MojiMecevi.tsx`)
+4. **`playersNeeded` still referenced in frontend** (`types.ts`, `MatchDetails.tsx`, `Home.tsx`, `MojiMecevi.tsx`)
    - `match.minPlayers ?? match.playersNeeded` pattern used everywhere
    - Can be cleaned up once DB migration is done
 
@@ -322,3 +318,8 @@ Also runs once on server startup.
 - **AbortController**: Added to `AuthContext` useEffect to cancel stale `/me` requests on unmount
 - **Socket URL**: Simplified `socket.ts` URL resolution logic
 - **ErrorBoundary**: Added React error boundary in `App.tsx` — component crashes now show recovery UI instead of blank screen
+
+### 2026-12 — Production hardening
+- Added `middleware/sanitize.js` (rejects `$`/`.` keys in body/query/params) and string type checks in login/register
+- JSON body limit 4mb, avatar upload 4MB (Vercel ~4.5MB cap); central API error handler
+- Removed Render files and stale debug docs; `npm audit fix` (remaining: mongodb/mongoose needs v9 major upgrade — OIDC advisory, not used here)

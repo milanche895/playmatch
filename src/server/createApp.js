@@ -13,6 +13,7 @@ const notificationRoutes = require('./routes/notifications');
 const { connectDb, hasMongoUri } = require('./db');
 const { processExpiredMatches } = require('./utils/matchStatus');
 const { getRequiredSecret } = require('./utils/secrets');
+const { rejectOperatorInjection } = require('./middleware/sanitize');
 
 function createNoopIo() {
   return {
@@ -47,7 +48,9 @@ function attachApi(app, io = createNoopIo()) {
   }
   app.use(cookieParser());
 
-  app.use('/api', express.json({ limit: '10mb' }));
+  // Vercel functions reject request bodies above ~4.5 MB, so stay below that.
+  app.use('/api', express.json({ limit: '4mb' }));
+  app.use('/api', rejectOperatorInjection);
   app.use('/api', session({
     secret: getRequiredSecret('SESSION_SECRET', 'dev_session_secret'),
     resave: false,
@@ -89,6 +92,20 @@ function attachApi(app, io = createNoopIo()) {
   app.use('/api/courts', courtRoutes);
   app.use('/api/players', playerRoutes);
   app.use('/api/notifications', notificationRoutes);
+
+  app.use('/api', (err, req, res, next) => {
+    if (err && err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ message: 'Slika je prevelika. Maksimalna veličina je 4MB.' });
+    }
+    if (err && err.type === 'entity.too.large') {
+      return res.status(413).json({ message: 'Zahtev je prevelik.' });
+    }
+    if (err && /Samo slike/.test(err.message || '')) {
+      return res.status(400).json({ message: err.message });
+    }
+    console.error('API error:', err);
+    return res.status(err?.status || 500).json({ message: 'Greška na serveru' });
+  });
 
   return app;
 }
