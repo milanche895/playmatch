@@ -375,6 +375,16 @@ function VenuesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') 
     }
   };
 
+  const changeMode = async (f: AdminField, listingOnly: boolean) => {
+    try {
+      const res = await api.put<AdminField>(`/api/admin/fields/${f._id}`, { listingOnly });
+      setFields((prev) => prev.map((x) => (x._id === f._id ? res.data : x)));
+      notify(`„${f.name}“: ${listingOnly ? 'samo prikaz' : 'rezervacije preko Plejka'}`, 'success');
+    } catch (e) {
+      notify(errMsg(e, 'Promena nije uspela'), 'error');
+    }
+  };
+
   const openEdit = (f: AdminField | null) => { setEditing(f); setDialogOpen(true); };
 
   return (
@@ -418,7 +428,20 @@ function VenuesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') 
                     </TableCell>
                     <TableCell>
                       <Stack spacing={0.5} alignItems="flex-start">
-                        <Chip size="small" color={f.listingOnly ? 'warning' : 'success'} label={f.listingOnly ? 'Samo prikaz' : 'Partner'} />
+                        {f.courtOwner ? (
+                          <Chip size="small" color="success" label="Partner" />
+                        ) : (
+                          <TextField
+                            select
+                            size="small"
+                            value={f.listingOnly ? 'listing' : 'plejko'}
+                            onChange={(e) => changeMode(f, e.target.value === 'listing')}
+                            sx={{ minWidth: 190, '& .MuiSelect-select': { py: 0.5, fontSize: 13 } }}
+                          >
+                            <MenuItem value="listing">Samo prikaz (kontakt van Plejka)</MenuItem>
+                            <MenuItem value="plejko">Rezervacije preko Plejka</MenuItem>
+                          </TextField>
+                        )}
                         {missing.length > 0 && <Chip size="small" color="error" variant="outlined" label={`Nedostaje: ${missing.join(', ')}`} />}
                       </Stack>
                     </TableCell>

@@ -1226,7 +1226,7 @@ export default function Home() {
                           </>
                         )}
 
-                        {user && user.role === 'player' && (
+                        {(!user || user.role === 'player') && (
                           <Button
                             variant="contained"
                             fullWidth
@@ -1308,7 +1308,7 @@ export default function Home() {
       )}
 
       {/* Create match CTA — on mobile it lives in the bottom navigation; round FAB on desktop */}
-      {user && user.role === 'player' && !isMobile && (
+      {(!user || (user.role === 'player' && !isMobile)) && (
         <Fab
           color="primary"
           aria-label="Kreiraj meč"

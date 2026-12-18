@@ -152,7 +152,7 @@ export default function Navbar() {
     {
       label: user?.role === "court" ? "Moja mesta" : "Kreiraj Meč",
       path: user?.role === "court" ? "/manage-fields" : "/create",
-      show: !!user,
+      show: true,
       icon: user?.role === "court" ? <LocationOnIcon fontSize="small" /> : <AddCircleIcon fontSize="small" />
     },
     {

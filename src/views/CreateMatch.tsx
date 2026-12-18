@@ -33,6 +33,8 @@ import api from "../lib/api";
 import { parseIntegerInput, selectNumberField, toNumberOr } from "../lib/numberInput";
 import { Field, Match } from "../types";
 import FieldContactNotice from "../components/FieldContactNotice";
+import Checkbox from "@mui/material/Checkbox";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import { useAuth } from "../context/AuthContext";
 import { isEmailVerified } from "../lib/emailVerified";
 import EmailVerificationNeeded from "../components/EmailVerificationNeeded";
@@ -182,6 +184,7 @@ export default function CreateMatch() {
 
   // ── Success screen (shown after the match is published) ──
   const [createdMatch, setCreatedMatch] = useState<{ id: string; pending: boolean } | null>(null);
+  const [contactAck, setContactAck] = useState(false);
 
   // Formal: field sports ∩ preferred
   const allowedFieldSports = useMemo(() => {
@@ -432,6 +435,7 @@ export default function CreateMatch() {
       const fieldRes = await api.get<Field>(`/api/fields/${fieldId}`);
       const field = fieldRes.data;
       setSelectedField(field);
+      setContactAck(false);
       const fieldSports = getFieldSports(field);
       const allowed = intersectFieldSportsWithPreferred(fieldSports, preferredSports);
       if (allowed.length > 0) {
@@ -600,6 +604,10 @@ export default function CreateMatch() {
       }
       if (!selectedDateTime) {
         setError("Molimo odaberite termin");
+        return;
+      }
+      if (!isInformal && selectedField?.listingOnly && !contactAck) {
+        setError("Potvrdi da ćeš kontaktirati teren radi rezervacije termina");
         return;
       }
       onSubmit();
@@ -1053,6 +1061,15 @@ export default function CreateMatch() {
             Postavke prethodnog meča su primenjene — samo odaberi novi termin.
           </Alert>
         )}
+        {!isInformal && selectedField?.listingOnly && (
+          <Stack spacing="8px">
+            <FieldContactNotice field={selectedField} />
+            <FormControlLabel
+              control={<Checkbox checked={contactAck} onChange={(e) => { setContactAck(e.target.checked); setError(null); }} />}
+              label="Razumem da moram da kontaktiram teren da rezervišem termin / proverim da li je slobodan"
+            />
+          </Stack>
+        )}
         {!isInformal && allowedFieldSports.length === 0 && (
           <Alert severity="warning" sx={{ borderRadius: '16px' }}>
             Teren ne podržava tvoje omiljene igre. Izaberi drugi teren ili izmeni omiljene igre.
@@ -1353,6 +1370,11 @@ export default function CreateMatch() {
                 ? "Teren treba da potvrdi tvoj meč."
                 : "Tvoj meč je sada vidljiv drugim igračima u tvom kraju."}
             </Box>
+            {!isInformal && selectedField?.listingOnly && (
+              <Box component="span" sx={{ display: "block", mt: "16px", textAlign: "left" }}>
+                <FieldContactNotice field={selectedField} compact />
+              </Box>
+            )}
             <Box component="span" sx={{ display: "block" }}>
               {created.pending
                 ? "Obavestiće te kada bude odobren i kada se neko prijavi"
