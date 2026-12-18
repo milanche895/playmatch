@@ -718,7 +718,7 @@ function matchesRoutesFactory(io) {
         deadlineDate = built.deadlineDate;
       } else {
         field = await Field.findById(fieldId);
-        if (!field) return res.status(404).json({ message: 'Teren nije pronađen' });
+        if (!field || field.published === false) return res.status(404).json({ message: 'Teren nije pronađen' });
 
         const deadlineHours = field.registrationDeadlineHours ?? 0;
         const built = buildRegistrationDeadline(deadlineHours);

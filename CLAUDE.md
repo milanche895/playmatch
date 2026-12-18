@@ -220,6 +220,12 @@ auth(false)  // optional auth — req.user is null if no valid token
 | DELETE | `/block-player/:id` | required | Unblock a player |
 | GET | `/is-blocked-by/:userId` | required | Check if blocked by user |
 
+### Admin (`/api/admin`, desktop UI at `/admin`)
+- Access only for emails listed in the `ADMIN_EMAILS` env var (comma separated, verified email required); nothing in the DB grants admin
+- Venues (`Field`): `published:false` hides a venue from players (public `GET /api/fields`, match creation); `listingOnly:true` = no owner, reservations happen outside Plejko (shows `FieldContactNotice`); `adminNotes`/`dataStatus` are `select:false` (admin only)
+- Import of the Gračanica venues as hidden drafts: `node scripts/import-listed-fields.js --apply` (never overwrites admin edits)
+- Also: stats, users (search, confirm e-mail), matches (cancel)
+
 ### Fields (`/api/fields`)
 - `GET /` — list all fields
 - `GET /:id` — field details

@@ -10,6 +10,7 @@ const matchRoutesFactory = require('./routes/matches');
 const courtRoutes = require('./routes/courts');
 const playerRoutes = require('./routes/players');
 const notificationRoutes = require('./routes/notifications');
+const adminRoutes = require('./routes/admin');
 const { connectDb, hasMongoUri } = require('./db');
 const { processExpiredMatches } = require('./utils/matchStatus');
 const { getRequiredSecret } = require('./utils/secrets');
@@ -95,6 +96,7 @@ function attachApi(app, baseIo = createNoopIo()) {
   app.use('/api/courts', courtRoutes);
   app.use('/api/players', playerRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/admin', adminRoutes);
 
   app.use('/api', (err, req, res, next) => {
     if (err && err.code === 'LIMIT_FILE_SIZE') {

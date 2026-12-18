@@ -6,14 +6,15 @@ const { sanitizeGameIds } = require('../constants/games');
 const router = express.Router();
 
 router.get('/', async (req, res) => {
-  const fields = await Field.find({}).sort({ createdAt: -1 });
+  // Hidden (unapproved) venues are never listed publicly.
+  const fields = await Field.find({ published: { $ne: false } }).sort({ createdAt: -1 });
   res.json(fields);
 });
 
 router.get('/:id', async (req, res) => {
   try {
     const field = await Field.findById(req.params.id);
-    if (!field) return res.status(404).json({ message: 'Field not found' });
+    if (!field || field.published === false) return res.status(404).json({ message: 'Field not found' });
     res.json(field);
   } catch (e) {
     res.status(500).json({ message: 'Server error' });

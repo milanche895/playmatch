@@ -4,11 +4,17 @@ const fieldSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     sports: [{ type: String, required: true }], // Array of sports - one field can have multiple sports
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true },
+    // Listing-only drafts may exist without coordinates until the admin sets them.
+    lat: { type: Number, required: function requiredLat() { return !this.listingOnly; } },
+    lng: { type: Number, required: function requiredLng() { return !this.listingOnly; } },
     courtOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Court that owns this field
     price: { type: Number}, // Price per appointment for this field
     // Listing-only venues: shown in the app but not (yet) partners. No owner, no reservations via Plejko.
+    // false = hidden from players (admin approval pending). Missing = visible (legacy partner fields).
+    published: { type: Boolean, default: true, index: true },
+    // Internal admin-only data; never returned unless explicitly selected.
+    adminNotes: { type: String, trim: true, select: false },
+    dataStatus: { type: String, trim: true, select: false },
     listingOnly: { type: Boolean, default: false, index: true },
     contactPhone: { type: String, trim: true },
     contactEmail: { type: String, trim: true },
