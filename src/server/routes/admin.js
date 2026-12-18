@@ -135,10 +135,15 @@ function buildFieldUpdate(body, current) {
 
   if (b.listingOnly !== undefined) {
     if (typeof b.listingOnly !== 'boolean') return { error: 'listingOnly mora biti true/false' };
-    if (b.listingOnly && current && current.courtOwner) {
+    const detaching = b.detachOwner === true && current && current.courtOwner;
+    if (b.listingOnly && current && current.courtOwner && !detaching) {
       return { error: 'Teren sa vlasnikom ne može biti označen kao "samo prikaz"' };
     }
     set.listingOnly = b.listingOnly;
+  }
+  if (b.detachOwner === true && current && current.courtOwner) {
+    unset.courtOwner = '';
+    if (b.listingOnly === undefined) set.listingOnly = true;
   }
   if (b.published !== undefined) {
     if (typeof b.published !== 'boolean') return { error: 'published mora biti true/false' };
@@ -213,6 +218,10 @@ router.put('/fields/:id', async (req, res) => {
     if (Object.keys(update).length) {
       await Field.updateOne({ _id: current._id }, update, { runValidators: false });
     }
+    if (unset.courtOwner !== undefined) {
+      // No owner left to approve reservations: pending matches on this venue are auto-approved.
+      await Match.updateMany({ fieldId: current._id, courtApproval: 'pending' }, { $set: { courtApproval: 'approved' } });
+    }
     const fresh = await Field.findById(current._id)
       .select('+adminNotes +dataStatus')
       .populate('courtOwner', 'name email');
@@ -228,9 +237,6 @@ router.delete('/fields/:id', async (req, res) => {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Neispravan ID' });
     const field = await Field.findById(req.params.id);
     if (!field) return res.status(404).json({ message: 'Mesto nije pronađeno' });
-    if (!field.listingOnly || field.courtOwner) {
-      return res.status(400).json({ message: 'Moguće je obrisati samo mesta bez vlasnika (samo prikaz)' });
-    }
     const used = await Match.countDocuments({ fieldId: field._id });
     if (used > 0) {
       return res.status(400).json({ message: `Mesto ima ${used} meč(eva). Umesto brisanja ga sakrij.` });

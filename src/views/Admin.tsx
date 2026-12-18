@@ -231,7 +231,7 @@ function FieldDialog({
 
   const remove = async () => {
     if (!field) return;
-    if (!window.confirm(`Obrisati „${field.name}“? Ovo se ne može poništiti.`)) return;
+    if (!window.confirm(`Obrisati „${field.name}“?${owned ? ' Mesto ima vlasnika (partnera).' : ''} Ovo se ne može poništiti.`)) return;
     try {
       await api.delete(`/api/admin/fields/${field._id}`);
       onDeleted(field._id);
@@ -317,7 +317,7 @@ function FieldDialog({
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
         <Box>
-          {field && field.listingOnly && !owned && (
+          {field && (
             <Button color="error" onClick={remove} disabled={saving}>Obriši</Button>
           )}
         </Box>
@@ -378,12 +378,29 @@ function VenuesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') 
   };
 
   const changeMode = async (f: AdminField, listingOnly: boolean) => {
+    const detachOwner = Boolean(f.courtOwner);
+    if (detachOwner) {
+      const owner = typeof f.courtOwner === 'object' && f.courtOwner ? f.courtOwner.name : 'vlasnik';
+      if (!window.confirm(`„${f.name}“ više neće biti partner: vlasnik (${owner}) gubi pristup ovom mestu, a mečevi koji čekaju njegovo odobrenje biće automatski odobreni. Nastaviti?`)) return;
+    }
     try {
-      const res = await api.put<AdminField>(`/api/admin/fields/${f._id}`, { listingOnly });
+      const res = await api.put<AdminField>(`/api/admin/fields/${f._id}`, detachOwner ? { listingOnly, detachOwner: true } : { listingOnly });
       setFields((prev) => prev.map((x) => (x._id === f._id ? res.data : x)));
       notify(`„${f.name}“: ${listingOnly ? 'samo prikaz' : 'rezervacije preko Plejka'}`, 'success');
     } catch (e) {
       notify(errMsg(e, 'Promena nije uspela'), 'error');
+    }
+  };
+
+  const removeField = async (f: AdminField) => {
+    const owner = f.courtOwner && typeof f.courtOwner === 'object' ? f.courtOwner.name : '';
+    if (!window.confirm(`Obrisati „${f.name}“?${f.courtOwner ? ` Mesto ima vlasnika${owner ? ` (${owner})` : ''}.` : ''} Ovo se ne može poništiti.`)) return;
+    try {
+      await api.delete(`/api/admin/fields/${f._id}`);
+      setFields((prev) => prev.filter((x) => x._id !== f._id));
+      notify(`„${f.name}“ je obrisano`, 'success');
+    } catch (e) {
+      notify(errMsg(e, 'Brisanje nije uspelo'), 'error');
     }
   };
 
@@ -430,20 +447,17 @@ function VenuesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') 
                     </TableCell>
                     <TableCell>
                       <Stack spacing={0.5} alignItems="flex-start">
-                        {f.courtOwner ? (
-                          <Chip size="small" color="success" label="Partner" />
-                        ) : (
-                          <TextField
-                            select
-                            size="small"
-                            value={f.listingOnly ? 'listing' : 'plejko'}
-                            onChange={(e) => changeMode(f, e.target.value === 'listing')}
-                            sx={{ minWidth: 190, '& .MuiSelect-select': { py: 0.5, fontSize: 13 } }}
-                          >
-                            <MenuItem value="listing">Samo prikaz (kontakt van Plejka)</MenuItem>
-                            <MenuItem value="plejko">Rezervacije preko Plejka</MenuItem>
-                          </TextField>
-                        )}
+                        <TextField
+                          select
+                          size="small"
+                          value={f.courtOwner ? 'partner' : f.listingOnly ? 'listing' : 'plejko'}
+                          onChange={(e) => { if (e.target.value !== 'partner') changeMode(f, e.target.value === 'listing'); }}
+                          sx={{ minWidth: 210, '& .MuiSelect-select': { py: 0.5, fontSize: 13 } }}
+                        >
+                          <MenuItem value="partner" disabled>Partner (ima vlasnika)</MenuItem>
+                          <MenuItem value="listing">Samo prikaz (kontakt van Plejka)</MenuItem>
+                          <MenuItem value="plejko">Rezervacije preko Plejka</MenuItem>
+                        </TextField>
                         {missing.length > 0 && <Chip size="small" color="error" variant="outlined" label={`Nedostaje: ${missing.join(', ')}`} />}
                       </Stack>
                     </TableCell>
@@ -468,6 +482,7 @@ function VenuesTab({ notify }: { notify: (m: string, sev?: 'success' | 'error') 
                     </TableCell>
                     <TableCell align="right">
                       <Button size="small" onClick={() => openEdit(f)}>Uredi</Button>
+                      <Button size="small" color="error" onClick={() => removeField(f)}>Obriši</Button>
                     </TableCell>
                   </TableRow>
                 );
