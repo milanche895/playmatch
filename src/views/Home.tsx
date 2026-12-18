@@ -419,7 +419,7 @@ export default function Home() {
   const [viewMode, setViewMode] = useState<'list' | 'map'>(() => {
     const saved = localStorage.getItem(VIEW_MODE_KEY);
     if (saved === 'map' || saved === 'list') return saved;
-    return 'list';
+    return 'map';
   });
   const [sportFilter, setSportFilter] = useState<HomeScope>(() => {
     const saved = localStorage.getItem(SPORT_FILTER_KEY);
