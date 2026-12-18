@@ -26,16 +26,37 @@ const upload = multer({
 });
 
 // Get player profile
-router.get('/profile/:id', async (req, res) => {
+router.get('/profile/:id', auth(false), async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('-password');
+    const user = await User.findById(req.params.id).lean();
     if (!user) {
       return res.status(404).json({ message: 'Korisnik nije pronađen' });
     }
     if (user.role !== 'player') {
       return res.status(400).json({ message: 'Korisnik nije igrač' });
     }
-    res.json(user);
+    // Public view: allowlist only. Never expose email, push subscription,
+    // last known location, blocked list, tokens or other account internals.
+    const publicProfile = {
+      _id: user._id,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      role: user.role,
+      bio: user.bio,
+      skills: user.skills,
+      location: user.location,
+      preferredSports: user.preferredSports,
+      sportSkillLevels: user.sportSkillLevels,
+      experience: user.experience,
+      ratingAvg: user.ratingAvg,
+      ratingsCount: user.ratingsCount,
+      reliabilityScore: user.reliabilityScore,
+      xp: user.xp,
+      level: user.level,
+    };
+    // Phone number only for signed-in users.
+    if (req.user) publicProfile.phone = user.phone;
+    res.json(publicProfile);
   } catch (e) {
     res.status(500).json({ message: 'Greška servera' });
   }
@@ -277,6 +298,11 @@ router.post('/location', auth(true), async (req, res) => {
     if (lat === undefined || lng === undefined) {
       return res.status(400).json({ message: 'Lat i lng su obavezni' });
     }
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || Math.abs(latNum) > 90 || Math.abs(lngNum) > 180) {
+      return res.status(400).json({ message: 'Neispravne koordinate' });
+    }
 
     // Use findByIdAndUpdate to avoid triggering unique index validation issues
     const updatedUser = await User.findByIdAndUpdate(
@@ -284,8 +310,8 @@ router.post('/location', auth(true), async (req, res) => {
       {
         $set: {
           lastKnownLocation: {
-            lat: parseFloat(lat),
-            lng: parseFloat(lng),
+            lat: latNum,
+            lng: lngNum,
             updatedAt: new Date()
           }
         }
