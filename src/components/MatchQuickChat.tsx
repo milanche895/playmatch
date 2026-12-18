@@ -22,7 +22,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SendIcon from '@mui/icons-material/Send';
 import api from '../lib/api';
-import { socket } from '../lib/socket';
+import { subscribeToMatch } from '../lib/realtime';
 import { MatchQuickMessage } from '../types';
 import QUICK_MESSAGE_PRESETS from '../constants/quickMessagePresets.json';
 import SportIcon from './SportIcon';
@@ -123,10 +123,7 @@ export default function MatchQuickChat({ matchId, currentUserId, canSend, player
       if (!payload?.message || payload.matchId !== matchId) return;
       appendMessage(payload.message);
     };
-    socket.on('match_message', handler);
-    return () => {
-      socket.off('match_message', handler);
-    };
+    return subscribeToMatch(matchId, 'match_message', handler);
   }, [matchId]);
 
   useEffect(() => {

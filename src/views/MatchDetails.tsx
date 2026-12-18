@@ -69,7 +69,7 @@ import api from '../lib/api';
 import { refreshUnreadCount } from '../lib/unreadNotifications';
 import { parseIntegerInput, selectNumberField } from '../lib/numberInput';
 import { Match, MatchRatingStatus, NearbyPlayer } from '../types';
-import { socket } from '../lib/socket';
+import { subscribeToMatch } from '../lib/realtime';
 import { useAuth } from '../context/AuthContext';
 import { getTrustBadge, getCancelPenaltyPoints } from '../lib/reliability';
 import CancelAttendanceSheet from '../components/CancelAttendanceSheet';
@@ -203,20 +203,13 @@ export default function MatchDetails() {
 
   useEffect(() => {
     if (!id) return;
-    socket.connect();
-    socket.emit('join_match_room', id);
-    const handler = (updated: Match) => {
-      if (updated._id === id) {
-        setMatch(updated);
-        setPriceDraft(updated.pricePerPlayer ?? '');
-      }
-    };
-    socket.on('match_updated', handler);
-    return () => {
-      socket.emit('leave_match_room', id);
-      socket.off('match_updated', handler);
-      socket.disconnect();
-    };
+    // Pusher sends only a signal; refetch the match to get the full populated object.
+    return subscribeToMatch(id, 'match_updated', () => {
+      api.get(`/api/matches/${id}`).then((res) => {
+        setMatch(res.data);
+        setPriceDraft(res.data.pricePerPlayer ?? '');
+      }).catch(() => {});
+    });
   }, [id]);
 
   const canJoin = useMemo(() => {

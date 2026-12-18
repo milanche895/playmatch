@@ -16,10 +16,10 @@ Unified **Next.js 16** app (App Router) deployed on **Vercel** — one origin; t
 - **API**: Express 4 mounted at `/api` via `src/pages/api/[[...path]].js` (Vercel function); `server.js` is only for local dev
 - **Database**: MongoDB via Mongoose 8
 - **Auth**: JWT in HttpOnly cookies + Passport.js (Google, Facebook)
-- **Real-time**: Pusher in production (Socket.IO only works with local `server.js`)
+- **Real-time**: Pusher (public channels `match-<id>`; events `match_updated` = signal only, client refetches; `match_message` = full message). Server: `src/server/utils/realtime.js`, client: `src/lib/realtime.ts`. Env: `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` (`next.config.js` exposes key/cluster to the browser as `NEXT_PUBLIC_PUSHER_*`)
 - **Push**: `web-push` + `public/sw.js`
 - **Uploads**: Multer → Cloudinary
-- **Scheduler**: Vercel Cron → `/api/cron/expired-matches` (`vercel.json`); `node-cron` only in local `server.js`
+- **Scheduler**: Vercel Cron → `/api/cron/expired-matches` (`vercel.json`, requires `CRON_SECRET`; runs once a day at 08:00); `node-cron` only in local `server.js`
 - **Port**: 3000 (local dev)
 
 Request bodies must stay under ~4.5 MB (Vercel limit): JSON limit 4mb, avatar upload 4MB.

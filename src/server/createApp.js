@@ -13,6 +13,7 @@ const notificationRoutes = require('./routes/notifications');
 const { connectDb, hasMongoUri } = require('./db');
 const { processExpiredMatches } = require('./utils/matchStatus');
 const { getRequiredSecret } = require('./utils/secrets');
+const { createRealtime } = require('./utils/realtime');
 const { rejectOperatorInjection } = require('./middleware/sanitize');
 
 function createNoopIo() {
@@ -24,7 +25,8 @@ function createNoopIo() {
   };
 }
 
-function attachApi(app, io = createNoopIo()) {
+function attachApi(app, baseIo = createNoopIo()) {
+  const io = createRealtime(baseIo);
   app.set('io', io);
 
   app.use(async (req, res, next) => {
@@ -69,11 +71,12 @@ function attachApi(app, io = createNoopIo()) {
   });
 
   app.get('/api/cron/expired-matches', async (req, res) => {
-    const isVercelCron = req.headers['x-vercel-cron'] === '1';
     const secret = process.env.CRON_SECRET;
     const hasSecret = secret && req.headers.authorization === `Bearer ${secret}`;
     const allowDev = !secret && process.env.NODE_ENV !== 'production';
-    if (!isVercelCron && !hasSecret && !allowDev) {
+    // x-vercel-cron is a plain header anyone can send, so only the secret counts.
+    // Vercel adds `Authorization: Bearer $CRON_SECRET` to cron calls when the env var is set.
+    if (!hasSecret && !allowDev) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 

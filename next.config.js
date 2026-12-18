@@ -16,6 +16,12 @@ const nextConfig = {
     'multer',
     'cloudinary',
   ],
+  // Pusher key and cluster are public by design; expose them to the browser
+  // so only the server-side PUSHER_* variables need to be configured.
+  env: {
+    NEXT_PUBLIC_PUSHER_KEY: process.env.NEXT_PUBLIC_PUSHER_KEY || process.env.PUSHER_KEY || '',
+    NEXT_PUBLIC_PUSHER_CLUSTER: process.env.NEXT_PUBLIC_PUSHER_CLUSTER || process.env.PUSHER_CLUSTER || '',
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },
